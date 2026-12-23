@@ -111,13 +111,15 @@ Apply the operations in this order (each is optional, but the order is fixed):
 
 1. `-auto-orient` — obey the camera's orientation tag.
 2. `-colorspace sRGB` — normalize to sRGB as the working space.
-3. **Exposure and white balance** — `-level 1%,99%` gives a consistent black
-   and white point without using per-image statistics; a small gain or channel
+3. **Exposure and white balance** — `-level 0.2%,99.8%` keeps a fixed black
+   and white point without clipping large areas of sky; a small gain or channel
    multiplier fixes a cast.
-4. **Contrast** — `-sigmoidal-contrast 2.5,45%` adds editorial punch around a
-   slightly lifted midpoint so shadows keep detail and highlights do not clip.
-5. **Color** — `-modulate 100,110,100` lifts saturation about 10%; a modest
-   warm/cool matrix (`-color-matrix`) sets the mood.
+4. **Contrast** — `-sigmoidal-contrast 2.2,50%` adds gentle editorial punch
+   around a symmetric midpoint, so dark frames lift and bright frames do not
+   blow out.
+5. **Color** — `-gamma 1.05` opens the shadows, `-modulate 100,110,100` lifts
+   saturation about 10%; a warm matrix is a *look* for golden-hour work, not a
+   default — on high-key frames it turns white sky and beach beige.
 6. **Resize** — `-resize '2048x2048>'`.
 7. **Sharpen** — `-unsharp 0x0.8+0.7+0.008` after the resize.
 8. **Export** — `-type TrueColor -colorspace sRGB -strip -interlace Plane
@@ -129,10 +131,10 @@ A complete, production-tested recipe:
 convert "$src" \
   -auto-orient \
   -colorspace sRGB \
-  -level 1%,99% \
-  -sigmoidal-contrast 2.5,45% \
+  -level 0.2%,99.8% \
+  -sigmoidal-contrast 2.2,50% \
+  -gamma 1.05 \
   -modulate 100,110,100 \
-  -color-matrix "1.03 0 0  0 1.0 0  0 0 0.96" \
   -resize '2048x2048>' \
   -unsharp 0x0.8+0.7+0.008 \
   -type TrueColor \
@@ -146,15 +148,20 @@ convert "$src" \
 
 Strengths and cautions:
 
-- `-level 1%,99%` is a touch stronger than `-level 0%,100%` but is still a
-  fixed rule, so the batch stays consistent.
+- `-level 0.2%,99.8%` is a fixed rule, so the batch stays consistent; a wider
+  clip (1%,99%) pushes more pixels to pure black/white and can wash out a
+  high-key sky.
 - `-sigmoidal-contrast S,P%`: `S` is the strength (2–3 is editorial, above 4
-  starts to look hard), `P` is the midpoint (50% preserves exposure, 45% lifts
-  midtones a little, 40% or lower brightens noticeably).
+  starts to look hard), `P` is the midpoint. 50% preserves exposure; below 45%
+  biases the batch: dark frames get darker and bright frames clip harder. If
+  one frame truly needs a lift, use an explicit per-file rule instead.
+- `-gamma 1.05` lifts midtones without moving the endpoints — it is what keeps
+  dark frames from sinking once the midpoint is symmetric.
 - `-modulate 100,SAT,100`: 104 is a light correction, 110–115 is a visible
   editorial grade. Above ~120 skin tones start to look orange.
-- `-color-matrix` is a 3×3 RGB channel mix: `1.03 / 0 / 0` warms red, `0.96` on
-  the blue diagonal cools blue. Keep it subtle (±3–5%) and check skin.
+- `-color-matrix` is a 3×3 RGB channel mix. A warm diagonal (`1.03 / 1.0 /
+  0.96`) is a golden-hour look; leave it out when the shoot has overcast sky,
+  sea, or sand — those turn beige/cream and the whites stop reading as white.
 - `-unsharp 0xSIGMA+AMOUNT+THRESHOLD`: sigma ~0.8 is right after a downsize;
   amount 0.5–1.0; a small threshold (0.008) keeps flat areas from getting
   noisy. Zero radius means ImageMagick picks the radius from sigma.
@@ -182,13 +189,21 @@ A ready skeleton lives in `scripts/edit-template.sh`.
 ### 5. Grade samples and compare
 
 Run the script, then compare each sample against its original: side by side,
-full frame and at 100%. Check:
+full frame and at 100%. **Open the images** — sort them next to the originals
+and look at them; a table of numbers cannot tell you a white sky has gone
+beige or a face is muddy. Check:
 
 - skin tones are believable (not orange, not grey, not magenta),
+- **whites read as white**: overcast sky, surf, sand and white shirts must not
+  drift to cream/beige — that is a warm tint applied over neutral light,
 - shadows still hold detail, highlights are not clipped,
 - faces are not darker than the rest of the frame because the grade is global
   (see troubleshooting),
 - edges are clean at 100% — no sharpening halo, no chroma noise in the sky.
+
+Pick the frames worth looking at on purpose: the darkest, the brightest, a
+backlit portrait, a skin close-up, and a high-key beach/snow frame. If one of
+those looks wrong, the batch is not done.
 
 ### 6. Run the full batch and verify
 
@@ -196,7 +211,10 @@ full frame and at 100%. Check:
    limit, JPEG quality as specified, colorspace sRGB, no EXIF/comment metadata.
 2. **Consistency** — mean brightness and contrast do not swing between frames;
    compare the distribution of `mean` for originals vs edits and flag any frame
-   that moved far from the batch.
+   that moved far from the batch. Also check the brightness-drift slope: a
+   recipe whose dark frames lose brightness and bright frames gain it has an
+   asymmetric contrast curve (a midpoint below 50%, or a level that clips one
+   end), and the fix is a symmetric curve, not a looser tolerance.
 3. **Idempotency** — snapshot checksums of the outputs, run again, compare:
    byte-identical.
 4. **Originals untouched** — checksum the originals before and after.
@@ -227,11 +245,22 @@ If the repository or the brief states a different spec, the repository wins.
 
 ## Troubleshooting
 
-- **Backlit face still dark after grading.** The grade is global; raising the
-  midpoint (`-sigmoidal-contrast 2.5,40%`) or lowering the black point lifts the
-  face but also the background. Try the midpoint change on the sample first. If
-  one frame needs more, add an explicit per-file rule with a comment rather than
-  switching the batch to an auto operator.
+- **Backlit face still dark after grading.** The grade is global: raising the
+  midpoint or lowering the black point lifts the face but also the background.
+  Try a symmetric midpoint with `-gamma` (a gamma above 1 lifts midtones
+  without moving the endpoints) on the sample first. If one frame still needs
+  more, add an explicit per-file rule with a comment rather than switching the
+  batch to an auto operator. Accept that a global grade cannot rescue an
+  extreme backlit frame without blowing the sky — say so in the report.
+- **High-key sky or sand turned beige/cream.** A warm `-color-matrix` is the
+  usual cause: it multiplies red up and blue down, which is invisible on a mid
+  scene and obvious on neutral bright light. Drop the matrix for the batch and
+  keep only saturation; if the shoot really is golden-hour, the warm look is a
+  per-shoot choice, never the default.
+- **Dark frames sink while bright frames clip.** The contrast curve is
+  asymmetric (a midpoint below 50%, or `-level 1%,99%` clipping both ends).
+  Use a 50% midpoint and a narrower level (0.2%,99.8%); check the drift by
+  brightness bucket, not just the batch average.
 - **Flat, grey overcast look.** Raise sigmoidal strength (2.5 → 3.0) and check
   the black point; do not stack saturation to compensate for missing contrast.
 - **Orange or magenta skin.** Reduce `-modulate` saturation first, then pull

@@ -28,10 +28,10 @@ AI Office's Skill library as `photo-editing`.
 ```bash
 convert photo.jpg \
   -auto-orient -colorspace sRGB \
-  -level 1%,99% \
-  -sigmoidal-contrast 2.5,45% \
+  -level 0.2%,99.8% \
+  -sigmoidal-contrast 2.2,50% \
+  -gamma 1.05 \
   -modulate 100,110,100 \
-  -color-matrix "1.03 0 0  0 1.0 0  0 0 0.96" \
   -resize '2048x2048>' \
   -unsharp 0x0.8+0.7+0.008 \
   -type TrueColor -colorspace sRGB \
@@ -39,5 +39,7 @@ convert photo.jpg \
   "jpg:out.jpg"
 ```
 
-Fixed parameters stay consistent across a whole shoot; sharpening comes after
-resizing; the output is Full HD, quality 92, sRGB, metadata stripped.
+Fixed parameters stay consistent across a whole shoot; the contrast curve is
+symmetric so dark frames lift and bright frames do not clip; whites stay
+neutral (no warm tint by default); sharpening comes after resizing; the output
+is Full HD, quality 92, sRGB, metadata stripped.

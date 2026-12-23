@@ -15,8 +15,8 @@ All commands use ImageMagick 6 (`convert`, `identify`). On a v7 install, replace
 
 | Operator | Example | Effect |
 |---|---|---|
-| `-level` | `-level 1%,99%` | Fixed black/white point: clips the bottom 1% and top 1% of the *global* range, not per-image statistics. A fixed, repeatable contrast base. |
-| `-sigmoidal-contrast` | `-sigmoidal-contrast 2.5,45%` | S-curve contrast with a variable midpoint. Strength 1.5–2.0 = gentle; 2.5 = editorial; 3.0–4.0 = hard; above 4 looks harsh. Midpoint 50% preserves average brightness, 45% lifts midtones slightly, 40% brightens more. |
+| `-level` | `-level 0.2%,99.8%` | Fixed black/white point: clips the bottom 0.2% and top 0.2% of the *global* range, not per-image statistics. A fixed, repeatable contrast base; wider (1%,99%) pushes more pixels to pure black/white. |
+| `-sigmoidal-contrast` | `-sigmoidal-contrast 2.2,50%` | S-curve contrast with a variable midpoint. Strength 1.5–2.0 = gentle; 2.2–2.5 = editorial; 3.0–4.0 = hard; above 4 looks harsh. Keep the midpoint at 50% for a batch: below 50% biases dark frames down and bright frames up. Lift shadows with `-gamma 1.05` instead. |
 | `-brightness-contrast` | `-brightness-contrast 3x8` | Simple shift + linear contrast. Fine for a nudge; use sigmoidal for a real grade. |
 | `-gamma` | `-gamma 1.05` | Moves midtones without touching black/white; lower (`0.95`) darkens, higher (`1.05`) brightens. |
 
@@ -33,7 +33,7 @@ Avoid as a batch default:
 | Operator | Example | Effect |
 |---|---|---|
 | `-modulate` | `-modulate 100,110,100` | `brightness,saturation,hue` in percent of current values. Saturation 104 = light correction, 110 = visible editorial grade, 120+ = strong (skin goes orange). |
-| `-color-matrix` | `-color-matrix "1.03 0 0  0 1.0 0  0 0 0.96"` | 3×3 RGB channel mix. Diagonal values scale R, G, B (warm/cool tint), off-diagonals cross-mix channels. Keep each change within ±3–5%. |
+| `-color-matrix` | `-color-matrix "1.03 0 0  0 1.0 0  0 0 0.96"` | 3×3 RGB channel mix. Diagonal values scale R, G, B (warm/cool tint), off-diagonals cross-mix channels. Keep each change within ±3–5%. A warm diagonal is a *look*: it turns neutral high-key sky, sand and white shirts beige, so leave it out of a mixed-shoot default. |
 | `-channel R -evaluate multiply 1.05 +channel` | per-channel gain | True white-balance correction when the cast is in one channel. Choose the gain from the measured `R/G/B` means. |
 | `-separate` + `-combine` | advanced | For channel-level work; rarely needed. |
 | `-fill color -tint percentage` | `-tint 10` | Tints toward a color; prefer `-color-matrix` for control. |

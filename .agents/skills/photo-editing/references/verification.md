@@ -47,9 +47,16 @@ done > edits-stats.txt
 Checks:
 
 - Brightness drift: edit mean minus original mean should stay in a small band
-  (a few hundredths, e.g. −0.02..+0.03). A frame far outside is an outlier.
+  (a few hundredths, e.g. −0.004..+0.025). A frame far outside is an outlier.
+  **Check the drift by brightness bucket**, not just the batch average: if the
+  darkest originals drift negative and the brightest drift positive, the
+  contrast curve is asymmetric (midpoint below 50%, or a level that clips both
+  ends). Fix the curve, do not widen the tolerance.
 - Contrast ratio: `edit_sd / original_sd` should sit in a tight band (e.g.
-  0.85–1.14). Wide ratios mean the recipe is per-image sensitive.
+  0.91–1.11). Wide ratios mean the recipe is per-image sensitive.
+- Highlight clipping: count pixels with gray ≥ 99% and < 1% on originals and
+  edits. A frame whose clipped fraction jumps well above the original's is a
+  signal, even when the average looks fine.
 - Compare in a spreadsheets/script by sorting the drift column, not by eye.
 
 Record the numbers in the PR so consistency is evidence, not an opinion.
@@ -78,15 +85,20 @@ If they differ, you edited in place — stop and restore from version control.
 
 ## 5. Visual sample
 
-Measurements do not judge taste. Check at least:
+Measurements do not judge taste, and they will not tell you that a white sky
+has gone beige. Open the images. Check at least:
 
 - one dark frame, one bright frame,
 - one portrait, one landscape,
 - one backlit frame,
+- one high-key beach/snow/white-shirt frame,
+- one skin close-up.
 
 side by side with the original at full frame and at 100%. Look for: skin tone,
-clipped highlights, blocked shadows, sharpening halo at edges, chroma noise in
-flat sky.
+**whether whites still read as white** (sky, surf, sand, white shirts must not
+turn cream/beige), clipped highlights, blocked shadows, framing/permission,
+sharpening halo at edges, chroma noise in flat sky. Name the samples you looked
+at in the report and say what you saw.
 
 ## Test harness pattern
 
@@ -111,14 +123,15 @@ originals are unchanged. `scripts/edit-test-template.sh` is a starting point.
 ## Report template
 
 ```
-Recipe (in order): -auto-orient, -colorspace sRGB, -level 1%,99%,
--sigmoidal-contrast 2.5,45%, -modulate 100,110,100,
--color-matrix "1.03 0 0 0 1.0 0 0 0 0.96", -resize '2048x2048>',
--unsharp 0x0.8+0.7+0.008, -strip, -interlace Plane, -sampling-factor 4:2:0,
--quality 92.
+Recipe (in order): -auto-orient, -colorspace sRGB, -level 0.2%,99.8%,
+-sigmoidal-contrast 2.2,50%, -gamma 1.05, -modulate 100,110,100,
+-resize '2048x2048>', -unsharp 0x0.8+0.7+0.008, -strip, -interlace Plane,
+-sampling-factor 4:2:0, -quality 92.
 
 Delivery: 273 files, long edge <= 2048, JPEG q92, sRGB, metadata stripped.
-Consistency: brightness drift -0.017..+0.032, contrast ratio 0.85..1.14.
+Consistency: brightness drift -0.004..+0.025, contrast ratio 0.91..1.11.
 Idempotency: second run byte-identical.
 Originals: untouched.
+Visual check: whites neutral (sky/sand not beige), no clipped highlights,
+backlit frame noted.
 ```
